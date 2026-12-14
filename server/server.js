@@ -1,16 +1,92 @@
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import { extname, join, resolve, sep } from "node:path";
+import { readFile, mkdir, writeFile, rename } from "node:fs/promises";
+import { extname, resolve, sep, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import { WebSocketServer } from "ws";
 
+const scrypt = promisify(scryptCallback);
 const PORT = Number(process.env.PORT || 8080);
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const DATA_DIR = resolve(process.env.DATA_DIR || new URL("./data", import.meta.url).pathname);
+const ACCOUNTS_FILE = resolve(DATA_DIR, "accounts.json");
 const clients = new Map();
+let accounts = {};
+let writeQueue = Promise.resolve();
+
+async function loadAccounts() {
+  await mkdir(DATA_DIR, { recursive: true });
+  try {
+    const parsed = JSON.parse(await readFile(ACCOUNTS_FILE, "utf8"));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) accounts = parsed;
+  } catch (error) {
+    if (error.code !== "ENOENT") console.error("Could not read account database:", error);
+  }
+}
+function persistAccounts() {
+  writeQueue = writeQueue.then(async () => {
+    await mkdir(DATA_DIR, { recursive: true });
+    const temp = ACCOUNTS_FILE + ".tmp";
+    await writeFile(temp, JSON.stringify(accounts), { mode: 0o600 });
+    await rename(temp, ACCOUNTS_FILE);
+  });
+  return writeQueue;
+}
+const clamp = (n,min,max) => Math.max(min,Math.min(max,n));
+const cleanName = value => String(value || "").trim().replace(/[^\p{L}\p{N}_ -]/gu, "").slice(0,18);
+function publicPlayer(player) {
+  return { id:player.id, x:player.x, z:player.z, heading:player.heading, name:player.name };
+}
+function safeSave(data) {
+  if (!data || typeof data !== "object") return null;
+  const realms = ["valdoria","sylvaris","khardum","nerelys","cendreval","astrelys"];
+  const number = (v, fallback, min, max) => Number.isFinite(Number(v)) ? clamp(Number(v),min,max) : fallback;
+  return {
+    hp:number(data.hp,100,1,100), mp:number(data.mp,100,0,100),
+    xp:number(data.xp,0,0,29), lvl:Math.floor(number(data.lvl,1,1,999)),
+    gold:Math.floor(number(data.gold,0,0,999999)), kills:Math.floor(number(data.kills,0,0,999999)),
+    potions:Math.floor(number(data.potions,0,0,99)),
+    realm:realms.includes(data.realm)?data.realm:"valdoria",
+    questActive:data.questActive===true,
+    questKills:Math.floor(number(data.questKills,0,0,2))
+  };
+}
+async function authenticate(ws, player, action, msg) {
+  const username = cleanName(msg.username);
+  const key = username.toLocaleLowerCase("fr");
+  const password = String(msg.password || "");
+  if (username.length < 3 || username.length > 18 || !/^[\p{L}\p{N}_ -]+$/u.test(username)) {
+    ws.send(JSON.stringify({type:"auth",ok:false,message:"Nom : 3 à 18 lettres, chiffres, espaces, tirets ou _."})); return;
+  }
+  if (password.length < 10 || password.length > 128) {
+    ws.send(JSON.stringify({type:"auth",ok:false,message:"Le mot de passe doit contenir entre 10 et 128 caractères."})); return;
+  }
+  if (action === "register" && accounts[key]) {
+    ws.send(JSON.stringify({type:"auth",ok:false,message:"Ce nom de joueur est déjà utilisé."})); return;
+  }
+  const salt = accounts[key]?.salt || randomBytes(16).toString("hex");
+  const hash = await scrypt(password, salt, 64);
+  if (action === "login") {
+    const stored = accounts[key];
+    if (!stored || !timingSafeEqual(Buffer.from(stored.hash,"hex"),hash)) {
+      ws.send(JSON.stringify({type:"auth",ok:false,message:"Identifiants incorrects."})); return;
+    }
+  } else {
+    accounts[key] = { username, salt, hash:hash.toString("hex"), save:safeSave(null), createdAt:new Date().toISOString() };
+    await persistAccounts();
+  }
+  const account = accounts[key];
+  player.accountKey = key;
+  player.name = account.username;
+  ws.send(JSON.stringify({type:"auth",ok:true,name:player.name,save:account.save||null}));
+  broadcast({type:"rename",id:player.id,name:player.name},ws);
+}
 const server = createServer(async (req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-  if (pathname === "/health") { res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify({ok:true,players:clients.size,service:"aelyra-realtime"})); return; }
+  if (pathname === "/health") {
+    res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify({ok:true,players:clients.size,accounts:Object.keys(accounts).length,service:"aelyra-realtime"})); return;
+  }
   const path = resolve(ROOT, "." + pathname);
   if (path !== ROOT && !path.startsWith(ROOT + sep)) { res.writeHead(403).end("Forbidden"); return; }
   try {
@@ -19,39 +95,50 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, {"Content-Type":type,"X-Content-Type-Options":"nosniff","Cache-Control":"no-cache"}).end(data);
   } catch { res.writeHead(404).end("Not found"); }
 });
-const wss = new WebSocketServer({ server, maxPayload: 2048 });
-const clamp = (n,min,max) => Math.max(min,Math.min(max,n));
+const wss = new WebSocketServer({ server, maxPayload: 4096 });
 function broadcast(data, except) {
   const msg = JSON.stringify(data);
   for (const [ws] of clients) if (ws !== except && ws.readyState === 1) ws.send(msg);
 }
 wss.on("connection", ws => {
   const id = randomUUID();
-  const player = {id,x:0,z:0,heading:0,name:"Voyageur"};
+  const player = {id,x:0,z:0,heading:0,name:"Voyageur",accountKey:null};
   clients.set(ws, player);
-  ws.send(JSON.stringify({type:"welcome",id,players:[...clients.values()].filter(p=>p.id!==id)}));
-  broadcast({type:"join",player},ws);
+  ws.send(JSON.stringify({type:"welcome",id,players:[...clients.values()].filter(p=>p.id!==id).map(publicPlayer)}));
+  broadcast({type:"join",player:publicPlayer(player)},ws);
   let lastMessage = 0;
-  ws.on("message", raw => {
+  let authBusy = false;
+  ws.on("message", async raw => {
     const now = Date.now();
-    if (now-lastMessage < 40) return;
+    if (now-lastMessage < 40 || authBusy) return;
     lastMessage = now;
     let msg; try { msg = JSON.parse(raw.toString()); } catch { return; }
-    if (msg.type === "move") {
+    if (msg.type === "register" || msg.type === "login") {
+      authBusy = true;
+      try { await authenticate(ws,player,msg.type,msg); }
+      catch (error) { console.error("Authentication error:",error); ws.send(JSON.stringify({type:"auth",ok:false,message:"Erreur temporaire du serveur."})); }
+      finally { authBusy = false; }
+    } else if (msg.type === "save") {
+      if (!player.accountKey || !accounts[player.accountKey]) return;
+      const save = safeSave(msg.save);
+      if (!save) return;
+      accounts[player.accountKey].save = save;
+      persistAccounts().catch(error=>console.error("Save error:",error));
+      ws.send(JSON.stringify({type:"saved"}));
+    } else if (msg.type === "move") {
       const x = Number(msg.x), z = Number(msg.z), heading = Number(msg.heading);
       if (![x,z,heading].every(Number.isFinite)) return;
-      player.x = clamp(x,-500,500);
-      player.z = clamp(z,-500,500);
-      player.heading = heading;
-      broadcast({type:"move",player},ws);
+      player.x = clamp(x,-500,500); player.z = clamp(z,-500,500); player.heading = heading;
+      broadcast({type:"move",player:publicPlayer(player)},ws);
     } else if (msg.type === "chat") {
       const text = String(msg.text || "").trim().slice(0,160);
       if (text) broadcast({type:"chat",id,name:player.name,text});
-    } else if (msg.type === "name") {
-      player.name = String(msg.name || "Voyageur").replace(/[<>]/g,"").trim().slice(0,18) || "Voyageur";
-      broadcast({type:"rename",id,name:player.name});
+    } else if (msg.type === "name" && !player.accountKey) {
+      player.name = cleanName(msg.name) || "Voyageur";
+      broadcast({type:"rename",id,name:player.name},ws);
     }
   });
   ws.on("close",()=>{clients.delete(ws);broadcast({type:"leave",id});});
 });
+await loadAccounts();
 server.listen(PORT,()=>console.log("Aëlyra server listening on "+PORT));
