@@ -115,7 +115,7 @@ function loadProgress(){
  try{
   const raw=localStorage.getItem(SAVE_KEY);if(!raw)return;
   const data=JSON.parse(raw);if(!data||typeof data!=='object')return;
-  hp=clamp(Number(data.hp)||100,1,100);mp=clamp(Number(data.mp)||100,0,100);
+  hp=clamp(Number(data.hp)||100,1,100);mp=clamp(Number.isFinite(Number(data.mp))?Number(data.mp):100,0,100);
   xp=clamp(Number(data.xp)||0,0,29);lvl=clamp(Math.floor(Number(data.lvl)||1),1,999);
   gold=clamp(Math.floor(Number(data.gold)||0),0,999999);kills=clamp(Math.floor(Number(data.kills)||0),0,999999);
   potions=clamp(Math.floor(Number(data.potions)||0),0,99);
