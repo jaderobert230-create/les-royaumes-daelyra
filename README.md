@@ -2,6 +2,10 @@
 
 Jeu d’aventure fantasy 3D pensé pour mobile et navigateur.
 
+## Monde ouvert prévu
+
+La direction du jeu est un vaste monde fantasy composé de six royaumes : Valdoria, Sylvaris, Khar-Dûm, Nérélys, Cendreval et Astrélys. Les régions seront reliées et ajoutées progressivement pour préserver les performances sur mobile. La vision, les ambiances, les donjons et l'ordre de réalisation sont décrits dans [WORLD_DESIGN.md](WORLD_DESIGN.md).
+
 ## État actuel
 
 - Client 3D jouable dans `index.html` (Three.js).
