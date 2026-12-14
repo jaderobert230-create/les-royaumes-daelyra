@@ -64,7 +64,7 @@ try {
   first.send(JSON.stringify({ type: "chat", text: "smoke-test" }));
   await chatReceived;
 
-  const realmMove = nextJson(first, m => m.type === "move" && m.player?.realm === "sylvaris");
+  const realmMove = nextJson(first, m => m.type === "leave" && m.realm === "valdoria");
   third.send(JSON.stringify({ type: "move", x: 260, z: 0, heading: 0, realm: "sylvaris" }));
   await realmMove;
   const foreignChat = nextJson(first, m => m.type === "chat" && m.text === "realm-private-test", 800)
