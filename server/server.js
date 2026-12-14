@@ -136,7 +136,7 @@ async function authenticate(ws, player, action, msg) {
   player.accountKey = key;
   player.name = account.username;
   ws.send(JSON.stringify({type:"auth",ok:true,name:player.name,save:account.save||null}));
-  broadcast({type:"rename",id:player.id,name:player.name},ws);
+  broadcastRealm(player.realm,{type:"rename",id:player.id,name:player.name,realm:player.realm},ws);
 }
 const server = createServer(async (req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -188,8 +188,8 @@ wss.on("connection", ws => {
   const id = randomUUID();
   const player = {id,x:0,z:0,heading:0,name:"Voyageur",realm:"valdoria",accountKey:null};
   clients.set(ws, player);
-  ws.send(JSON.stringify({type:"welcome",id,players:[...clients.values()].filter(p=>p.id!==id).map(publicPlayer)}));
-  broadcast({type:"join",player:publicPlayer(player)},ws);
+  ws.send(JSON.stringify({type:"welcome",id,players:[...clients.values()].filter(p=>p.id!==id && p.realm===player.realm).map(publicPlayer)}));
+  broadcastRealm(player.realm,{type:"join",player:publicPlayer(player)},ws);
   let lastMessage = 0;
   let authBusy = false;
   let lastChat = 0;
@@ -221,20 +221,26 @@ wss.on("connection", ws => {
     } else if (msg.type === "move") {
       const x = Number(msg.x), z = Number(msg.z), heading = Number(msg.heading);
       if (![x,z,heading].every(Number.isFinite)) return;
+      const previousRealm = player.realm;
       player.x = clamp(x,-500,500); player.z = clamp(z,-500,500); player.heading = heading;
       const realms = ["valdoria","sylvaris","khardum","nerelys","cendreval","astrelys"];
       if (realms.includes(msg.realm)) player.realm = msg.realm;
-      broadcast({type:"move",player:publicPlayer(player)},ws);
+      if (player.realm !== previousRealm) {
+        broadcastRealm(previousRealm,{type:"leave",id:player.id,realm:previousRealm});
+        broadcastRealm(player.realm,{type:"join",player:publicPlayer(player)},ws);
+      } else {
+        broadcastRealm(player.realm,{type:"move",player:publicPlayer(player)},ws);
+      }
     } else if (msg.type === "chat") {
       if (now - lastChat < 1000) return;
       const text = String(msg.text || "").trim().slice(0,160);
       if (text) { lastChat = now; broadcastRealm(player.realm,{type:"chat",id,name:player.name,text,realm:player.realm}); }
     } else if (msg.type === "name" && !player.accountKey) {
       player.name = cleanName(msg.name) || "Voyageur";
-      broadcast({type:"rename",id,name:player.name},ws);
+      broadcastRealm(player.realm,{type:"rename",id,name:player.name,realm:player.realm},ws);
     }
   });
-  ws.on("close",()=>{clients.delete(ws);broadcast({type:"leave",id});});
+  ws.on("close",()=>{clients.delete(ws);broadcastRealm(player.realm,{type:"leave",id,realm:player.realm});});
 });
 await loadAccounts();
 server.listen(PORT,"0.0.0.0",()=>console.log("Aëlyra server listening on "+PORT));
