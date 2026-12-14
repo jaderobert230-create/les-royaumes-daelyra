@@ -213,15 +213,34 @@ function sendChat(){const input=document.querySelector('#chatinput'),text=input.
 document.querySelector('#chatsend').addEventListener('click',sendChat);document.querySelector('#chatinput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat()});
 const GAME_SERVER='https://royaumes-daelyra-qrbz.onrender.com';
 const wsAddress=new URLSearchParams(location.search).get('ws') || (location.hostname.endsWith('github.io') ? 'wss://royaumes-daelyra-qrbz.onrender.com' : location.protocol+'//'+location.host).replace(/^http:/,'ws:').replace(/^https:/,'wss:');
-if(wsAddress && (wsAddress.startsWith('wss://') || wsAddress.startsWith('ws://localhost') || wsAddress.startsWith('ws://127.0.0.1'))){
- try{network=new WebSocket(wsAddress);network.onopen=()=>{message('Serveur connecté. Tu peux créer un compte ou jouer en invité.');document.querySelector('#authstatus').textContent='Serveur connecté : inscription et connexion disponibles.'};network.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}if(m.type==='welcome'){(m.players||[]).forEach(applyRemote);onlineCount=(m.players||[]).length+1;updateOnline();}else if(m.type==='auth'){const status=document.querySelector('#authstatus');status.textContent=m.message|| (m.ok?'Compte connecté.':'Connexion refusée.');if(m.ok){authenticated=true;authName=m.name;document.querySelector('#accountpassword').value='';document.querySelector('#accountname').value=m.name;if(m.save)applyServerSave(m.save);message('Bienvenue, '+m.name+' ! Ta progression est liée à ton compte.');showCharacterSelect();}}else if(m.type==='saved'){document.querySelector('#authstatus').textContent='Progression sauvegardée sur le serveur.';}else if(m.type==='join'||m.type==='move'){if(m.player){applyRemote(m.player);if(m.type==='join'){onlineCount++;updateOnline()}}}else if(m.type==='leave'){const g=remotePlayers.get(m.id);if(g)scene.remove(g);remotePlayers.delete(m.id);onlineCount=Math.max(1,onlineCount-1);updateOnline()}else if(m.type==='rename'){const g=remotePlayers.get(m.id);if(g)g.userData.playerName=m.name}else if(m.type==='combat'){if(m.realm===currentRealm.id){const enemy=enemies.find(e=>e.netId===m.enemyId);if(enemy){enemy.hp=Math.max(0,Math.min(enemy.maxHp,Number(m.hp)||0));if(m.defeated||enemy.hp<=0){enemy.alive=false;enemy.group.visible=false;}}}}else if(m.type==='chat'){message((m.name||'Voyageur')+' : '+m.text)}};network.onclose=()=>{authenticated=false;message('Serveur multijoueur déconnecté.');document.querySelector('#authstatus').textContent='Serveur déconnecté : comptes indisponibles.'};network.onerror=()=>message('Connexion multijoueur impossible.')}
- catch(err){console.warn('WebSocket indisponible',err)}
+let pendingAuth=null,reconnectTimer=null,reconnectDelay=2500;
+function connectNetwork(){
+ if(!wsAddress || network && (network.readyState===WebSocket.OPEN || network.readyState===WebSocket.CONNECTING))return;
+ try{
+  network=new WebSocket(wsAddress);
+  network.onopen=()=>{reconnectDelay=2500;message('Serveur connecté. Tu peux créer un compte ou jouer en invité.');document.querySelector('#authstatus').textContent='Serveur connecté : inscription et connexion disponibles.';if(pendingAuth){network.send(JSON.stringify(pendingAuth));document.querySelector('#authstatus').textContent=pendingAuth.type==='register'?'Création du compte…':'Connexion…';pendingAuth=null;}};
+  network.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}
+   if(m.type==='welcome'){(m.players||[]).forEach(applyRemote);onlineCount=(m.players||[]).length+1;updateOnline();}
+   else if(m.type==='auth'){const status=document.querySelector('#authstatus');status.textContent=m.message||(m.ok?'Compte connecté.':'Connexion refusée.');if(m.ok){authenticated=true;authName=m.name;document.querySelector('#accountpassword').value='';document.querySelector('#accountname').value=m.name;if(m.save)applyServerSave(m.save);message('Bienvenue, '+m.name+' ! Ta progression est liée à ton compte.');showCharacterSelect();}}
+   else if(m.type==='saved'){document.querySelector('#authstatus').textContent='Progression sauvegardée sur le serveur.';}
+   else if(m.type==='join'||m.type==='move'){if(m.player){applyRemote(m.player);if(m.type==='join'){onlineCount++;updateOnline();}}}
+   else if(m.type==='leave'){const g=remotePlayers.get(m.id);if(g)scene.remove(g);remotePlayers.delete(m.id);onlineCount=Math.max(1,onlineCount-1);updateOnline();}
+   else if(m.type==='rename'){const g=remotePlayers.get(m.id);if(g)g.userData.playerName=m.name;}
+   else if(m.type==='combat'){if(m.realm===currentRealm.id){const enemy=enemies.find(e=>e.netId===m.enemyId);if(enemy){enemy.hp=Math.max(0,Math.min(enemy.maxHp,Number(m.hp)||0));if(m.defeated||enemy.hp<=0){enemy.alive=false;enemy.group.visible=false;}}}}
+   else if(m.type==='chat'){message((m.name||'Voyageur')+' : '+m.text);}
+  };
+  network.onclose=()=>{authenticated=false;document.querySelector('#authstatus').textContent='Connexion interrompue. Nouvelle tentative automatique…';if(reconnectTimer)clearTimeout(reconnectTimer);reconnectTimer=setTimeout(()=>{connectNetwork();},reconnectDelay);reconnectDelay=Math.min(reconnectDelay*1.8,20000);};
+  network.onerror=()=>{document.querySelector('#authstatus').textContent='Connexion au serveur en cours de rétablissement…';};
+ }catch(err){console.warn('WebSocket indisponible',err);if(reconnectTimer)clearTimeout(reconnectTimer);reconnectTimer=setTimeout(connectNetwork,reconnectDelay);reconnectDelay=Math.min(reconnectDelay*1.8,20000);}
 }
+connectNetwork();
 function sendAuth(type){
- if(!network||network.readyState!==WebSocket.OPEN){document.querySelector('#authstatus').textContent='Le serveur de comptes est indisponible. Ouvre le jeu depuis le serveur hébergé.';return}
  const username=document.querySelector('#accountname').value.trim(),password=document.querySelector('#accountpassword').value;
  if(!username||!password){document.querySelector('#authstatus').textContent='Entre ton nom de joueur et ton mot de passe.';return}
- network.send(JSON.stringify({type,username,password}));
+ if(password.length<10){document.querySelector('#authstatus').textContent='Le mot de passe doit contenir au moins 10 caractères.';return}
+ const request={type,username,password};
+ if(!network||network.readyState!==WebSocket.OPEN){pendingAuth=request;document.querySelector('#authstatus').textContent='Connexion au serveur… Ta demande sera envoyée dès que le serveur répond.';if(!network||network.readyState===WebSocket.CLOSED)connectNetwork();return;}
+ network.send(JSON.stringify(request));
  document.querySelector('#authstatus').textContent=type==='register'?'Création du compte…':'Connexion…';
 }
 function showCharacterSelect(){document.querySelector('#loginScreen').style.display='none';document.querySelector('#characterScreen').style.display='block';cameraDistance=6.8;}
