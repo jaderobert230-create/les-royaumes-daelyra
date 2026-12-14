@@ -5,7 +5,8 @@
   "description": "Serveur temps réel de base pour Les Royaumes d’Aëlyra",
   "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node smoke-test.js"
   },
   "engines": {
     "node": ">=20"
