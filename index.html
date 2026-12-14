@@ -62,7 +62,7 @@
 <div class="card">
 <section class="screen" id="loginScreen">
 <div class="screen-brand"><div class="brand-mark">✦</div><div class="eyebrow">LES CHRONIQUES D’UN MONDE OUBLIÉ</div><h1>LES ROYAUMES<br><em>D’AËLYRA</em></h1><p class="subtitle">Un monde immense. Six royaumes. Une légende à écrire.</p><div class="login-art"><div class="art-moon"></div><div class="art-mountain m1"></div><div class="art-mountain m2"></div><div class="art-castle">♛</div></div><div class="login-quote">« Lorsque les anciennes lumières s’éteignent, un nouveau héros se lève. »</div></div>
-<section class="login-panel"><div class="step-label">01 — IDENTIFICATION</div><h2>Bienvenue, aventurier</h2><p>Connecte-toi pour retrouver ton personnage et poursuivre ton voyage.</p><div id="accountbox"><label for="accountname">NOM DE JOUEUR</label><input id="accountname" maxlength="18" autocomplete="username" placeholder="Ton nom de joueur"><p class="subtitle" style="margin:8px 0">Choisis un pseudo unique. Aucun mot de passe ni compte Google.</p><div class="auth-buttons"><button id="login">Continuer avec mon pseudo</button><button id="register" class="secondary">Réserver ce pseudo</button></div><div id="authstatus">Connecte-toi ou poursuis en mode invité.</div></div><button id="guestContinue" class="guest-button">Jouer en invité <span>→</span></button><div class="login-foot">En te connectant, ta progression est sauvegardée sur ton compte.</div></section>
+<section class="login-panel"><div class="step-label">01 — IDENTIFICATION</div><h2>Bienvenue, aventurier</h2><p>Connecte-toi pour retrouver ton personnage et poursuivre ton voyage.</p><div id="accountbox"><label for="accountname">NOM DE JOUEUR</label><input id="accountname" maxlength="18" autocomplete="username" placeholder="Ton nom de joueur"><p class="subtitle" style="margin:8px 0">Choisis un pseudo unique. Aucun mot de passe ni compte Google.</p><div class="auth-buttons" style="grid-template-columns:1fr"><button id="login">Jouer avec ce pseudo</button></div><div id="authstatus">Connecte-toi ou poursuis en mode invité.</div></div><button id="guestContinue" class="guest-button">Jouer en invité <span>→</span></button><div class="login-foot">En te connectant, ta progression est sauvegardée sur ton compte.</div></section>
 </section>
 <section class="screen character-screen" id="characterScreen" style="display:none">
 <div class="character-top"><button id="backLogin" class="back-button">← Retour</button><div class="step-label">02 — CRÉATION DU PERSONNAGE</div><div class="character-counter">HÉROS D’AËLYRA</div></div>
@@ -234,22 +234,21 @@ function connectNetwork(){
  }catch(err){console.warn('WebSocket indisponible',err);if(reconnectTimer)clearTimeout(reconnectTimer);reconnectTimer=setTimeout(connectNetwork,reconnectDelay);reconnectDelay=Math.min(reconnectDelay*1.8,20000);}
 }
 connectNetwork();
-function sendAuth(type){
+function sendAuth(type='enter'){
  const username=document.querySelector('#accountname').value.trim();
  if(!username){document.querySelector('#authstatus').textContent='Entre ton pseudo.';return}
  const request={type,username};
  if(!network||network.readyState!==WebSocket.OPEN){pendingAuth=request;document.querySelector('#authstatus').textContent='Connexion au serveur… Ta demande sera envoyée dès que le serveur répond.';if(!network||network.readyState===WebSocket.CLOSED)connectNetwork();return;}
  network.send(JSON.stringify(request));
- document.querySelector('#authstatus').textContent=type==='register'?'Réservation du pseudo…':'Recherche de ton personnage…';
+ document.querySelector('#authstatus').textContent='Connexion ou création de ton personnage…';
 }
 function showCharacterSelect(){document.querySelector('#loginScreen').style.display='none';document.querySelector('#characterScreen').style.display='block';cameraDistance=6.8;}
 function showLoginScreen(){document.querySelector('#characterScreen').style.display='none';document.querySelector('#loginScreen').style.display='grid';cameraDistance=12;}
 document.querySelector('#guestContinue').addEventListener('click',()=>showCharacterSelect());
 document.querySelector('#backLogin').addEventListener('click',()=>showLoginScreen());
 document.querySelectorAll('[data-hero-class]').forEach(card=>card.addEventListener('click',()=>{const kind=card.dataset.heroClass;applyHeroClass(kind);document.querySelectorAll('[data-hero-class]').forEach(el=>{el.classList.toggle('selected',el===card);el.querySelector('.class-select').textContent=el===card?'SÉLECTIONNÉ':'CHOISIR'});const copy={paladin:['PALADIN — Gardien de la lumière','Protège les royaumes grâce à son armure, son épée et son bouclier.'],ranger:['RÔDEUR — Maître des terres sauvages','Repère ses ennemis et frappe de loin avec son arc.'],mage:['MAGE — Maître des arcanes','Canalise une puissante magie pour terrasser ses adversaires.'],demon:['ZODÉMONT — Roi des démons','Un souverain ailé qui maîtrise les flammes et l’épée maudite.']}[kind];document.querySelector('#classSummary').textContent=copy[0];document.querySelector('#classDescription').textContent=copy[1];}));
-document.querySelector('#register').addEventListener('click',()=>sendAuth('register'));
-document.querySelector('#login').addEventListener('click',()=>sendAuth('login'));
-document.querySelector('#accountname').addEventListener('keydown',e=>{if(e.key==='Enter')sendAuth('login')});
+document.querySelector('#login').addEventListener('click',()=>sendAuth('enter'));
+document.querySelector('#accountname').addEventListener('keydown',e=>{if(e.key==='Enter')sendAuth('enter')});
 function applyServerSave(data){
  hp=clamp(Number(data.hp)||100,1,100);mp=clamp(Number.isFinite(Number(data.mp))?Number(data.mp):100,0,100);
  xp=clamp(Number(data.xp)||0,0,29);lvl=clamp(Math.floor(Number(data.lvl)||1),1,999);
