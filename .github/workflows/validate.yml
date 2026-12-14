@@ -24,6 +24,10 @@ jobs:
         run: npm install --prefix server
       - name: Check server JavaScript
         run: node --check server/server.js
+      - name: Check service worker and app manifest
+        run: |
+          node --check sw.js
+          node -e "const fs=require('node:fs'); const m=JSON.parse(fs.readFileSync('manifest.webmanifest','utf8')); if(!m.name || !m.start_url || !m.icons?.length) throw new Error('Invalid app manifest'); if(!fs.existsSync('assets/aelyra-icon.svg')) throw new Error('App icon missing');"
       - name: Smoke test multiplayer server
         run: npm test --prefix server
       - name: Extract and check browser JavaScript
