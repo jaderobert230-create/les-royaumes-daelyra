@@ -9,7 +9,8 @@ const PORT = Number(process.env.PORT || 8080);
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const clients = new Map();
 const server = createServer(async (req, res) => {
-  const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);\n  if (pathname === "/health") { res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify({ok:true,players:clients.size,service:"aelyra-realtime"})); return; }
+  const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+  if (pathname === "/health") { res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify({ok:true,players:clients.size,service:"aelyra-realtime"})); return; }
   const path = resolve(ROOT, "." + pathname);
   if (path !== ROOT && !path.startsWith(ROOT + sep)) { res.writeHead(403).end("Forbidden"); return; }
   try {
@@ -39,8 +40,8 @@ wss.on("connection", ws => {
     if (msg.type === "move") {
       const x = Number(msg.x), z = Number(msg.z), heading = Number(msg.heading);
       if (![x,z,heading].every(Number.isFinite)) return;
-      player.x = clamp(x,-100,100);
-      player.z = clamp(z,-100,100);
+      player.x = clamp(x,-500,500);
+      player.z = clamp(z,-500,500);
       player.heading = heading;
       broadcast({type:"move",player},ws);
     } else if (msg.type === "chat") {
