@@ -108,35 +108,45 @@ function safeSave(data) {
     questKills:Math.floor(number(data.questKills,0,0,2))
   };
 }
+const pendingUsernames = new Set();
 async function authenticate(ws, player, action, msg) {
   const username = cleanName(msg.username);
   const key = username.toLocaleLowerCase("fr");
-  const password = String(msg.password || "");
   if (username.length < 3 || username.length > 18 || !/^[\p{L}\p{N}_ -]+$/u.test(username)) {
-    ws.send(JSON.stringify({type:"auth",ok:false,message:"Nom : 3 à 18 lettres, chiffres, espaces, tirets ou _."})); return;
+    ws.send(JSON.stringify({type:"auth",ok:false,message:"Pseudo : 3 à 18 lettres, chiffres, espaces, tirets ou _."})); return;
   }
-  if (password.length > 128 || (action === "register" && password.length < 10) || (action === "login" && password.length < 1)) {
-    ws.send(JSON.stringify({type:"auth",ok:false,message:action === "register" ? "Le mot de passe doit contenir entre 10 et 128 caractères." : "Entre ton mot de passe."})); return;
+  const existing = Object.entries(accounts).find(([accountKey, account]) =>
+    account.username.toLocaleLowerCase("fr") === key
+  );
+  if (action === "register" && (existing || pendingUsernames.has(key))) {
+    ws.send(JSON.stringify({type:"auth",ok:false,message:"Ce pseudo est déjà utilisé. Choisis-en un autre."})); return;
   }
-  if (action === "register" && accounts[key]) {
-    ws.send(JSON.stringify({type:"auth",ok:false,message:"Ce nom de joueur est déjà utilisé."})); return;
+  if (action === "login" && !existing) {
+    ws.send(JSON.stringify({type:"auth",ok:false,message:"Ce pseudo n’existe pas. Crée-le d’abord."})); return;
   }
-  const salt = accounts[key]?.salt || randomBytes(16).toString("hex");
-  const hash = await scrypt(password, salt, 64);
-  if (action === "login") {
-    const stored = accounts[key];
-    if (!stored || !timingSafeEqual(Buffer.from(stored.hash,"hex"),hash)) {
-      ws.send(JSON.stringify({type:"auth",ok:false,message:"Identifiants incorrects."})); return;
+  if (action !== "register" && action !== "login") return;
+  if (action === "register") pendingUsernames.add(key);
+  try {
+    let account;
+    let accountKey;
+    if (action === "login") {
+      [accountKey, account] = existing;
+    } else {
+      accountKey = key;
+      const salt = randomBytes(16).toString("hex");
+      const hash = randomBytes(64).toString("hex");
+      account = accounts[accountKey] = {
+        username, salt, hash, save:safeSave(null), createdAt:new Date().toISOString()
+      };
+      await persistAccounts();
     }
-  } else {
-    accounts[key] = { username, salt, hash:hash.toString("hex"), save:safeSave(null), createdAt:new Date().toISOString() };
-    await persistAccounts();
+    player.accountKey = accountKey;
+    player.name = account.username;
+    ws.send(JSON.stringify({type:"auth",ok:true,name:player.name,save:account.save||null}));
+    broadcastRealm(player.realm,{type:"rename",id:player.id,name:player.name,realm:player.realm},ws);
+  } finally {
+    if (action === "register") pendingUsernames.delete(key);
   }
-  const account = accounts[key];
-  player.accountKey = key;
-  player.name = account.username;
-  ws.send(JSON.stringify({type:"auth",ok:true,name:player.name,save:account.save||null}));
-  broadcastRealm(player.realm,{type:"rename",id:player.id,name:player.name,realm:player.realm},ws);
 }
 async function authenticateGoogle(ws, player, credential) {
   const clientId = process.env.GOOGLE_CLIENT_ID;
