@@ -6,6 +6,12 @@ Jeu d’aventure fantasy 3D pensé pour mobile et navigateur.
 
 La direction du jeu est un vaste monde fantasy composé de six royaumes : Valdoria, Sylvaris, Khar-Dûm, Nérélys, Cendreval et Astrélys. Les régions seront reliées et ajoutées progressivement pour préserver les performances sur mobile. La vision, les ambiances, les donjons et l'ordre de réalisation sont décrits dans [WORLD_DESIGN.md](WORLD_DESIGN.md).
 
+## Six royaumes et leurs cités
+
+Une première version exploratoire du monde comprend les six régions accessibles par le menu **Voyager** dans le jeu : Valdoria, Sylvaris, Khar-Dûm, Nérélys, Cendreval et Astrélys. Chaque région dispose d'une capitale et de deux villages représentés par des décors 3D simplifiés. Consulte [ATLAS_DES_VILLES.md](ATLAS_DES_VILLES.md) pour la liste des localités et [WORLD_DESIGN.md](WORLD_DESIGN.md) pour la vision du monde.
+
+**À noter :** les villes sont actuellement des décors de prototype. Les PNJ interactifs, maisons visitables, boutiques, quêtes locales, donjons complets et navigation maritime restent à programmer. Les six zones ne constituent pas encore un MMORPG finalisé.
+
 ## État actuel
 
 - Client 3D jouable dans `index.html` (Three.js).
