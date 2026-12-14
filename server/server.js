@@ -124,7 +124,12 @@ async function authenticate(ws, player, action, msg) {
   if (action === "login" && !existing) {
     ws.send(JSON.stringify({type:"auth",ok:false,message:"Ce pseudo n’existe pas. Crée-le d’abord."})); return;
   }
-  if (action !== "register" && action !== "login") return;
+  if (action !== "register" && action !== "login" && action !== "enter") return;
+  if (action === "enter" && pendingUsernames.has(key) && !existing) {
+    ws.send(JSON.stringify({type:"auth",ok:false,message:"Création en cours. Réessaie dans un instant."})); return;
+  }
+  if (action === "enter" && existing) action = "login";
+  else if (action === "enter") action = "register";
   if (action === "register") pendingUsernames.add(key);
   try {
     let account;
