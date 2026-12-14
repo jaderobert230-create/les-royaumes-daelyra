@@ -58,7 +58,7 @@ async function loadAccounts() {
   }
 }
 function persistAccounts() {
-  writeQueue = writeQueue.then(async () => {
+  writeQueue = writeQueue.catch(() => {}).then(async () => {
     if (dbPool) {
       const client = await dbPool.connect();
       try {
@@ -141,7 +141,18 @@ async function authenticate(ws, player, action, msg) {
 const server = createServer(async (req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
   if (pathname === "/health") {
-    res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify({ok:true,players:clients.size,accounts:Object.keys(accounts).length,service:"aelyra-realtime",storage:dbPool?"postgres":"temporary-file"})); return;
+    let database = "temporary-file";
+    if (dbPool) {
+      try { await dbPool.query("SELECT 1"); database = "postgres"; }
+      catch (error) {
+        console.error("Health check database failure:", error.message);
+        res.writeHead(503, {"Content-Type":"application/json","Cache-Control":"no-store"})
+          .end(JSON.stringify({ok:false,players:clients.size,service:"aelyra-realtime",storage:"postgres",database:"unavailable"}));
+        return;
+      }
+    }
+    res.writeHead(200, {"Content-Type":"application/json","Cache-Control":"no-store"})
+      .end(JSON.stringify({ok:true,players:clients.size,accounts:Object.keys(accounts).length,service:"aelyra-realtime",storage:database,database:"ready"})); return;
   }
   const requestedPath = pathname === "/" ? "/index.html" : pathname;
   const path = resolve(ROOT, "." + requestedPath);
@@ -157,7 +168,17 @@ function broadcast(data, except) {
   const msg = JSON.stringify(data);
   for (const [ws] of clients) if (ws !== except && ws.readyState === 1) ws.send(msg);
 }
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) { ws.terminate(); continue; }
+    ws.isAlive = false;
+    ws.ping();
+  }
+}, 30000);
+heartbeat.unref();
 wss.on("connection", ws => {
+  ws.isAlive = true;
+  ws.on("pong", () => { ws.isAlive = true; });
   const id = randomUUID();
   const player = {id,x:0,z:0,heading:0,name:"Voyageur",realm:"valdoria",accountKey:null};
   clients.set(ws, player);
@@ -165,12 +186,21 @@ wss.on("connection", ws => {
   broadcast({type:"join",player:publicPlayer(player)},ws);
   let lastMessage = 0;
   let authBusy = false;
+  let lastChat = 0;
+  const authAttempts = [];
   ws.on("message", async raw => {
     const now = Date.now();
     if (now-lastMessage < 40 || authBusy) return;
     lastMessage = now;
     let msg; try { msg = JSON.parse(raw.toString()); } catch { return; }
     if (msg.type === "register" || msg.type === "login") {
+      while (authAttempts.length && now - authAttempts[0] > 15 * 60 * 1000) authAttempts.shift();
+      if (authAttempts.length >= 5) {
+        ws.send(JSON.stringify({type:"auth",ok:false,message:"Trop de tentatives. Réessaie dans 15 minutes."}));
+        ws.close(4008, "Too many authentication attempts");
+        return;
+      }
+      authAttempts.push(now);
       authBusy = true;
       try { await authenticate(ws,player,msg.type,msg); }
       catch (error) { console.error("Authentication error:",error); ws.send(JSON.stringify({type:"auth",ok:false,message:"Erreur temporaire du serveur."})); }
@@ -190,8 +220,9 @@ wss.on("connection", ws => {
       if (realms.includes(msg.realm)) player.realm = msg.realm;
       broadcast({type:"move",player:publicPlayer(player)},ws);
     } else if (msg.type === "chat") {
+      if (now - lastChat < 1000) return;
       const text = String(msg.text || "").trim().slice(0,160);
-      if (text) broadcast({type:"chat",id,name:player.name,text});
+      if (text) { lastChat = now; broadcast({type:"chat",id,name:player.name,text}); }
     } else if (msg.type === "name" && !player.accountKey) {
       player.name = cleanName(msg.name) || "Voyageur";
       broadcast({type:"rename",id,name:player.name},ws);
@@ -200,4 +231,23 @@ wss.on("connection", ws => {
   ws.on("close",()=>{clients.delete(ws);broadcast({type:"leave",id});});
 });
 await loadAccounts();
-server.listen(PORT,()=>console.log("Aëlyra server listening on "+PORT));
+server.listen(PORT,"0.0.0.0",()=>console.log("Aëlyra server listening on "+PORT));
+
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log("Aëlyra server shutting down (" + signal + ")");
+  clearInterval(heartbeat);
+  for (const ws of wss.clients) ws.close(1001, "Server restarting");
+  const forceExit = setTimeout(() => process.exit(1), 10000);
+  forceExit.unref();
+  server.close(async () => {
+    try { if (dbPool) await dbPool.end(); }
+    catch (error) { console.error("Database shutdown error:", error); }
+    clearTimeout(forceExit);
+    process.exit(0);
+  });
+}
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
