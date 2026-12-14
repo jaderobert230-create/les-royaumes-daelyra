@@ -29,14 +29,22 @@ async function waitForServer() {
   }
   throw new Error("Server did not become healthy: " + stderr);
 }
+const inbox = new WeakMap();
 function connect() {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+  inbox.set(ws, []);
+  ws.on("message", raw => {
+    try { inbox.get(ws).push(JSON.parse(raw.toString())); } catch {}
+  });
   return new Promise((resolve, reject) => {
     ws.once("open", () => resolve(ws));
     ws.once("error", reject);
   });
 }
 function nextJson(ws, predicate, timeout = 3000) {
+  const history = inbox.get(ws) || [];
+  const existing = history.find(predicate);
+  if (existing) return Promise.resolve(existing);
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { cleanup(); reject(new Error("Timed out waiting for WebSocket message")); }, timeout);
     const onMessage = raw => {
