@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile, rename } from "node:fs/promises";
-import { extname, resolve, sep, dirname } from "node:path";
+import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
@@ -9,7 +9,7 @@ import { WebSocketServer } from "ws";
 const scrypt = promisify(scryptCallback);
 const PORT = Number(process.env.PORT || 8080);
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const DATA_DIR = resolve(process.env.DATA_DIR || new URL("./data", import.meta.url).pathname);
+const DATA_DIR = resolve(process.env.DATA_DIR || "/tmp/aelyra-data");
 const ACCOUNTS_FILE = resolve(DATA_DIR, "accounts.json");
 const clients = new Map();
 let accounts = {};
