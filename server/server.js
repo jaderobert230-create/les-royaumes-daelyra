@@ -92,7 +92,7 @@ function persistAccounts() {
 const clamp = (n,min,max) => Math.max(min,Math.min(max,n));
 const cleanName = value => String(value || "").trim().replace(/[^\p{L}\p{N}_ -]/gu, "").slice(0,18);
 function publicPlayer(player) {
-  return { id:player.id, x:player.x, z:player.z, heading:player.heading, name:player.name };
+  return { id:player.id, x:player.x, z:player.z, heading:player.heading, name:player.name, realm:player.realm };
 }
 function safeSave(data) {
   if (!data || typeof data !== "object") return null;
@@ -159,7 +159,7 @@ function broadcast(data, except) {
 }
 wss.on("connection", ws => {
   const id = randomUUID();
-  const player = {id,x:0,z:0,heading:0,name:"Voyageur",accountKey:null};
+  const player = {id,x:0,z:0,heading:0,name:"Voyageur",realm:"valdoria",accountKey:null};
   clients.set(ws, player);
   ws.send(JSON.stringify({type:"welcome",id,players:[...clients.values()].filter(p=>p.id!==id).map(publicPlayer)}));
   broadcast({type:"join",player:publicPlayer(player)},ws);
@@ -186,6 +186,8 @@ wss.on("connection", ws => {
       const x = Number(msg.x), z = Number(msg.z), heading = Number(msg.heading);
       if (![x,z,heading].every(Number.isFinite)) return;
       player.x = clamp(x,-500,500); player.z = clamp(z,-500,500); player.heading = heading;
+      const realms = ["valdoria","sylvaris","khardum","nerelys","cendreval","astrelys"];
+      if (realms.includes(msg.realm)) player.realm = msg.realm;
       broadcast({type:"move",player:publicPlayer(player)},ws);
     } else if (msg.type === "chat") {
       const text = String(msg.text || "").trim().slice(0,160);
