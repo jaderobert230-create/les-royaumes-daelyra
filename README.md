@@ -12,12 +12,17 @@ Une première version exploratoire du monde comprend les six régions accessible
 
 **À noter :** les villes sont actuellement des décors de prototype. Les PNJ interactifs, maisons visitables, boutiques, quêtes locales, donjons complets et navigation maritime restent à programmer. Les six zones ne constituent pas encore un MMORPG finalisé.
 
-## État actuel
+## État actuel du prototype
 
-- Client 3D jouable dans `index.html` (Three.js).
-- Déplacement tactile et clavier, caméra à la troisième personne.
-- Ennemis, attaques, magie, points de vie, mana, expérience et cristaux.
-- Première base de serveur WebSocket dans `server/` pour connecter plusieurs joueurs.
+- Client 3D jouable dans `index.html` (Three.js), avec déplacement tactile et clavier et caméra à la troisième personne.
+- Six régions accessibles depuis le menu Voyager, avec capitales et villages représentés par des décors 3D simplifiés.
+- Premiers PNJ visibles dans les localités : habitants, gardiens et marchands.
+- Interaction avec les PNJ, première quête répétable de protection d'un village, progression et récompenses.
+- Inventaire de départ avec potions de soin achetables contre des cristaux.
+- Ennemis, attaques au corps à corps, magie, points de vie, mana, expérience et niveaux.
+- Base de serveur WebSocket dans `server/` pour les connexions, positions et chat ; le serveur doit encore être déployé et ses systèmes de jeu doivent être étendus.
+
+**Limites actuelles :** les PNJ et localités sont des premières représentations de prototype. Les dialogues scénarisés, les bâtiments intérieurs, les vrais stocks de boutique, l'équipement, les sauvegardes de compte, les combats synchronisés, les donjons complets et les voyages en bateau ne sont pas encore implémentés.
 
 ## Lancer le jeu
 
