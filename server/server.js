@@ -5,18 +5,51 @@ import { fileURLToPath } from "node:url";
 import { randomUUID, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { WebSocketServer } from "ws";
+import { Pool } from "pg";
 
 const scrypt = promisify(scryptCallback);
 const PORT = Number(process.env.PORT || 8080);
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const DATA_DIR = resolve(process.env.DATA_DIR || "/tmp/aelyra-data");
 const ACCOUNTS_FILE = resolve(DATA_DIR, "accounts.json");
+const dbPool = process.env.DATABASE_URL ? new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.PGSSLMODE === "require" ? { rejectUnauthorized: false } : undefined,
+  max: 5
+}) : null;
 const clients = new Map();
 let accounts = {};
 let writeQueue = Promise.resolve();
 
 async function loadAccounts() {
   await mkdir(DATA_DIR, { recursive: true });
+  if (dbPool) {
+    await dbPool.query(`CREATE TABLE IF NOT EXISTS aelyra_accounts (
+      username_key TEXT PRIMARY KEY,
+      username TEXT NOT NULL,
+      salt TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      save JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+    const result = await dbPool.query("SELECT username_key, username, salt, password_hash, save, created_at FROM aelyra_accounts");
+    for (const row of result.rows) accounts[row.username_key] = {
+      username: row.username, salt: row.salt, hash: row.password_hash,
+      save: row.save, createdAt: row.created_at
+    };
+    if (result.rowCount === 0) {
+      try {
+        const parsed = JSON.parse(await readFile(ACCOUNTS_FILE, "utf8"));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          accounts = parsed;
+          await persistAccounts();
+        }
+      } catch (error) {
+        if (error.code !== "ENOENT") console.error("Could not import legacy account file:", error);
+      }
+    }
+    return;
+  }
   try {
     const parsed = JSON.parse(await readFile(ACCOUNTS_FILE, "utf8"));
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) accounts = parsed;
@@ -26,6 +59,29 @@ async function loadAccounts() {
 }
 function persistAccounts() {
   writeQueue = writeQueue.then(async () => {
+    if (dbPool) {
+      const client = await dbPool.connect();
+      try {
+        await client.query("BEGIN");
+        for (const [key, account] of Object.entries(accounts)) {
+          await client.query(
+            `INSERT INTO aelyra_accounts (username_key, username, salt, password_hash, save, created_at)
+             VALUES ($1, $2, $3, $4, $5::jsonb, COALESCE($6::timestamptz, NOW()))
+             ON CONFLICT (username_key) DO UPDATE SET
+               username = EXCLUDED.username, salt = EXCLUDED.salt,
+               password_hash = EXCLUDED.password_hash, save = EXCLUDED.save`,
+            [key, account.username, account.salt, account.hash, JSON.stringify(account.save || null), account.createdAt || null]
+          );
+        }
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+      return;
+    }
     await mkdir(DATA_DIR, { recursive: true });
     const temp = ACCOUNTS_FILE + ".tmp";
     await writeFile(temp, JSON.stringify(accounts), { mode: 0o600 });
@@ -85,7 +141,7 @@ async function authenticate(ws, player, action, msg) {
 const server = createServer(async (req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
   if (pathname === "/health") {
-    res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify({ok:true,players:clients.size,accounts:Object.keys(accounts).length,service:"aelyra-realtime"})); return;
+    res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify({ok:true,players:clients.size,accounts:Object.keys(accounts).length,service:"aelyra-realtime",storage:dbPool?"postgres":"temporary-file"})); return;
   }
   const requestedPath = pathname === "/" ? "/index.html" : pathname;
   const path = resolve(ROOT, "." + requestedPath);
@@ -124,7 +180,7 @@ wss.on("connection", ws => {
       const save = safeSave(msg.save);
       if (!save) return;
       accounts[player.accountKey].save = save;
-      persistAccounts().catch(error=>console.error("Save error:",error));
+      await persistAccounts();
       ws.send(JSON.stringify({type:"saved"}));
     } else if (msg.type === "move") {
       const x = Number(msg.x), z = Number(msg.z), heading = Number(msg.heading);
