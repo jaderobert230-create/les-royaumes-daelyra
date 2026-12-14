@@ -128,8 +128,13 @@ realms.forEach(realm=>{const b=document.createElement('button');b.textContent=re
 function updateHud(){updateBag();document.querySelector('#hp').style.width=hp+'%';document.querySelector('#mana').style.width=mp+'%';document.querySelector('#xp').textContent=xp;document.querySelector('#lvl').textContent=lvl;document.querySelector('#gold').textContent=gold;document.querySelector('#kills').textContent=kills}
 const SAVE_KEY='aelyra-save-v1';
 function saveProgress(){
- const data={hp,mp,xp,lvl,gold,kills,potions,realm:currentRealm.id,questActive,questKills};try{localStorage.setItem(SAVE_KEY,JSON.stringify(data));}if(authenticated&&network&&network.readyState===WebSocket.OPEN)network.send(JSON.stringify({type:'save',save:data}));
+ const data={hp,mp,xp,lvl,gold,kills,potions,realm:currentRealm.id,questActive,questKills};
+ try{localStorage.setItem(SAVE_KEY,JSON.stringify(data));}
  catch(err){console.warn('Sauvegarde locale indisponible',err);}
+ if(authenticated&&network&&network.readyState===WebSocket.OPEN){
+  try{network.send(JSON.stringify({type:'save',save:data}));}
+  catch(err){console.warn('Sauvegarde serveur indisponible',err);}
+ }
 }
 function loadProgress(){
  try{
