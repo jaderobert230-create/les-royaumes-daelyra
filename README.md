@@ -32,3 +32,9 @@ Le serveur écoute sur le port défini par `PORT` (8080 par défaut) et sert le 
 ## Étapes restantes
 
 Authentification et sauvegardes côté serveur, synchronisation des combats et monstres, zones/donjons, inventaire persistant, modèles et animations 3D, sécurité anti-triche, tests mobiles et déploiement du serveur. Le projet reste en développement : ce n'est pas encore un MMORPG complet prêt pour la production.
+
+## Déploiement du serveur en ligne
+
+Un modèle Render est fourni dans `render.yaml`. Pour le déployer, importer le dépôt dans Render et créer le service depuis le Blueprint. Render construira le serveur Node et utilisera `/health` pour vérifier son état. Une fois le serveur hébergé, le site servi par ce même serveur se connectera automatiquement au WebSocket.
+
+GitHub Pages reste une publication statique séparée et ne peut pas héberger le processus Node/WebSocket. Le déploiement Render doit être effectué dans un compte d'hébergement appartenant au propriétaire du projet. Les offres gratuites et leurs conditions peuvent changer.
