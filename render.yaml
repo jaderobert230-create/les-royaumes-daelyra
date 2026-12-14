@@ -3,6 +3,7 @@ services:
     name: royaumes-daelyra
     runtime: node
     plan: free
+    region: frankfurt
     buildCommand: npm install --prefix server
     startCommand: npm start --prefix server
     healthCheckPath: /health
