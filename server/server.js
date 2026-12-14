@@ -168,6 +168,12 @@ function broadcast(data, except) {
   const msg = JSON.stringify(data);
   for (const [ws] of clients) if (ws !== except && ws.readyState === 1) ws.send(msg);
 }
+function broadcastRealm(realm, data) {
+  const msg = JSON.stringify(data);
+  for (const [ws, player] of clients) {
+    if (player.realm === realm && ws.readyState === 1) ws.send(msg);
+  }
+}
 const heartbeat = setInterval(() => {
   for (const ws of wss.clients) {
     if (ws.isAlive === false) { ws.terminate(); continue; }
@@ -222,7 +228,7 @@ wss.on("connection", ws => {
     } else if (msg.type === "chat") {
       if (now - lastChat < 1000) return;
       const text = String(msg.text || "").trim().slice(0,160);
-      if (text) { lastChat = now; broadcast({type:"chat",id,name:player.name,text}); }
+      if (text) { lastChat = now; broadcastRealm(player.realm,{type:"chat",id,name:player.name,text,realm:player.realm}); }
     } else if (msg.type === "name" && !player.accountKey) {
       player.name = cleanName(msg.name) || "Voyageur";
       broadcast({type:"rename",id,name:player.name},ws);
