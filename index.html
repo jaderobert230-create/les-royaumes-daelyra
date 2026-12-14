@@ -62,7 +62,7 @@
 <div class="card">
 <section class="screen" id="loginScreen">
 <div class="screen-brand"><div class="brand-mark">✦</div><div class="eyebrow">LES CHRONIQUES D’UN MONDE OUBLIÉ</div><h1>LES ROYAUMES<br><em>D’AËLYRA</em></h1><p class="subtitle">Un monde immense. Six royaumes. Une légende à écrire.</p><div class="login-art"><div class="art-moon"></div><div class="art-mountain m1"></div><div class="art-mountain m2"></div><div class="art-castle">♛</div></div><div class="login-quote">« Lorsque les anciennes lumières s’éteignent, un nouveau héros se lève. »</div></div>
-<section class="login-panel"><div class="step-label">01 — IDENTIFICATION</div><h2>Bienvenue, aventurier</h2><p>Connecte-toi pour retrouver ton personnage et poursuivre ton voyage.</p><div id="accountbox"><label for="accountname">NOM DE JOUEUR</label><input id="accountname" maxlength="18" autocomplete="username" placeholder="Ton nom de joueur"><label for="accountpassword">MOT DE PASSE</label><input id="accountpassword" type="password" maxlength="128" autocomplete="current-password" placeholder="Ton mot de passe"><div class="auth-buttons"><button id="login">Se connecter</button><button id="register" class="secondary">Créer un compte</button></div><div id="authstatus">Connecte-toi ou poursuis en mode invité.</div></div><div class="login-separator"><span>OU</span></div><div id="googleSignin" style="display:grid;place-items:center;min-height:42px;margin:10px 0"></div><div id="googleStatus" style="font-size:10px;color:#c5b78f;text-align:center;min-height:16px">Connexion Google en préparation.</div><button id="guestContinue" class="guest-button">Jouer en invité <span>→</span></button><div class="login-foot">En te connectant, ta progression est sauvegardée sur ton compte.</div></section>
+<section class="login-panel"><div class="step-label">01 — IDENTIFICATION</div><h2>Bienvenue, aventurier</h2><p>Connecte-toi pour retrouver ton personnage et poursuivre ton voyage.</p><div id="accountbox"><label for="accountname">NOM DE JOUEUR</label><input id="accountname" maxlength="18" autocomplete="username" placeholder="Ton nom de joueur"><p class="subtitle" style="margin:8px 0">Choisis un pseudo unique. Aucun mot de passe ni compte Google.</p><div class="auth-buttons"><button id="login">Continuer avec mon pseudo</button><button id="register" class="secondary">Réserver ce pseudo</button></div><div id="authstatus">Connecte-toi ou poursuis en mode invité.</div></div><button id="guestContinue" class="guest-button">Jouer en invité <span>→</span></button><div class="login-foot">En te connectant, ta progression est sauvegardée sur ton compte.</div></section>
 </section>
 <section class="screen character-screen" id="characterScreen" style="display:none">
 <div class="character-top"><button id="backLogin" class="back-button">← Retour</button><div class="step-label">02 — CRÉATION DU PERSONNAGE</div><div class="character-counter">HÉROS D’AËLYRA</div></div>
@@ -221,7 +221,7 @@ function connectNetwork(){
   network.onopen=()=>{reconnectDelay=2500;message('Serveur connecté. Tu peux créer un compte ou jouer en invité.');document.querySelector('#authstatus').textContent='Serveur connecté : inscription et connexion disponibles.';if(pendingAuth){network.send(JSON.stringify(pendingAuth));document.querySelector('#authstatus').textContent=pendingAuth.type==='register'?'Création du compte…':'Connexion…';pendingAuth=null;}};
   network.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}
    if(m.type==='welcome'){(m.players||[]).forEach(applyRemote);onlineCount=(m.players||[]).length+1;updateOnline();}
-   else if(m.type==='auth'){const status=document.querySelector('#authstatus');status.textContent=m.message||(m.ok?'Compte connecté.':'Connexion refusée.');if(m.ok){authenticated=true;authName=m.name;document.querySelector('#accountpassword').value='';document.querySelector('#accountname').value=m.name;if(m.save)applyServerSave(m.save);message('Bienvenue, '+m.name+' ! Ta progression est liée à ton compte.');showCharacterSelect();}}
+   else if(m.type==='auth'){const status=document.querySelector('#authstatus');status.textContent=m.message||(m.ok?'Compte connecté.':'Connexion refusée.');if(m.ok){authenticated=true;authName=m.name;document.querySelector('#accountname').value=m.name;if(m.save)applyServerSave(m.save);message('Bienvenue, '+m.name+' ! Ta progression est liée à ton compte.');showCharacterSelect();}}
    else if(m.type==='saved'){document.querySelector('#authstatus').textContent='Progression sauvegardée sur le serveur.';}
    else if(m.type==='join'||m.type==='move'){if(m.player){applyRemote(m.player);if(m.type==='join'){onlineCount++;updateOnline();}}}
    else if(m.type==='leave'){const g=remotePlayers.get(m.id);if(g)scene.remove(g);remotePlayers.delete(m.id);onlineCount=Math.max(1,onlineCount-1);updateOnline();}
@@ -235,24 +235,21 @@ function connectNetwork(){
 }
 connectNetwork();
 function sendAuth(type){
- const username=document.querySelector('#accountname').value.trim(),password=document.querySelector('#accountpassword').value;
- if(!username||!password){document.querySelector('#authstatus').textContent='Entre ton nom de joueur et ton mot de passe.';return}
- if(type==='register'&&password.length<10){document.querySelector('#authstatus').textContent='Pour créer un compte, le mot de passe doit contenir au moins 10 caractères.';return}
- const request={type,username,password};
+ const username=document.querySelector('#accountname').value.trim();
+ if(!username){document.querySelector('#authstatus').textContent='Entre ton pseudo.';return}
+ const request={type,username};
  if(!network||network.readyState!==WebSocket.OPEN){pendingAuth=request;document.querySelector('#authstatus').textContent='Connexion au serveur… Ta demande sera envoyée dès que le serveur répond.';if(!network||network.readyState===WebSocket.CLOSED)connectNetwork();return;}
  network.send(JSON.stringify(request));
- document.querySelector('#authstatus').textContent=type==='register'?'Création du compte…':'Connexion…';
+ document.querySelector('#authstatus').textContent=type==='register'?'Réservation du pseudo…':'Recherche de ton personnage…';
 }
 function showCharacterSelect(){document.querySelector('#loginScreen').style.display='none';document.querySelector('#characterScreen').style.display='block';cameraDistance=6.8;}
 function showLoginScreen(){document.querySelector('#characterScreen').style.display='none';document.querySelector('#loginScreen').style.display='grid';cameraDistance=12;}
-async function setupGoogleSignIn(){const status=document.querySelector('#googleStatus');try{const base=location.hostname.endsWith('github.io')?GAME_SERVER:location.origin;const cfg=await fetch(base+'/auth/config',{cache:'no-store'}).then(r=>r.json());if(!cfg.googleClientId){status.textContent='Connexion Google : identifiant OAuth à configurer sur le serveur.';return;}const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;script.defer=true;script.onload=()=>{google.accounts.id.initialize({client_id:cfg.googleClientId,callback:response=>{if(!network||network.readyState!==WebSocket.OPEN){status.textContent='Serveur indisponible. Réessaie.';return;}network.send(JSON.stringify({type:'googleLogin',credential:response.credential}));status.textContent='Connexion Google…';}});google.accounts.id.renderButton(document.querySelector('#googleSignin'),{theme:'outline',size:'large',shape:'rectangular',text:'continue_with',locale:'fr'});status.textContent='Connecte-toi avec ton compte Google.';};document.head.appendChild(script);}catch(error){status.textContent='Connexion Google indisponible pour le moment.';}}
-setupGoogleSignIn();
 document.querySelector('#guestContinue').addEventListener('click',()=>showCharacterSelect());
 document.querySelector('#backLogin').addEventListener('click',()=>showLoginScreen());
 document.querySelectorAll('[data-hero-class]').forEach(card=>card.addEventListener('click',()=>{const kind=card.dataset.heroClass;applyHeroClass(kind);document.querySelectorAll('[data-hero-class]').forEach(el=>{el.classList.toggle('selected',el===card);el.querySelector('.class-select').textContent=el===card?'SÉLECTIONNÉ':'CHOISIR'});const copy={paladin:['PALADIN — Gardien de la lumière','Protège les royaumes grâce à son armure, son épée et son bouclier.'],ranger:['RÔDEUR — Maître des terres sauvages','Repère ses ennemis et frappe de loin avec son arc.'],mage:['MAGE — Maître des arcanes','Canalise une puissante magie pour terrasser ses adversaires.'],demon:['ZODÉMONT — Roi des démons','Un souverain ailé qui maîtrise les flammes et l’épée maudite.']}[kind];document.querySelector('#classSummary').textContent=copy[0];document.querySelector('#classDescription').textContent=copy[1];}));
 document.querySelector('#register').addEventListener('click',()=>sendAuth('register'));
 document.querySelector('#login').addEventListener('click',()=>sendAuth('login'));
-document.querySelector('#accountpassword').addEventListener('keydown',e=>{if(e.key==='Enter')sendAuth('login')});
+document.querySelector('#accountname').addEventListener('keydown',e=>{if(e.key==='Enter')sendAuth('login')});
 function applyServerSave(data){
  hp=clamp(Number(data.hp)||100,1,100);mp=clamp(Number.isFinite(Number(data.mp))?Number(data.mp):100,0,100);
  xp=clamp(Number(data.xp)||0,0,29);lvl=clamp(Math.floor(Number(data.lvl)||1),1,999);
