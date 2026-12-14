@@ -138,8 +138,34 @@ async function authenticate(ws, player, action, msg) {
   ws.send(JSON.stringify({type:"auth",ok:true,name:player.name,save:account.save||null}));
   broadcastRealm(player.realm,{type:"rename",id:player.id,name:player.name,realm:player.realm},ws);
 }
+async function authenticateGoogle(ws, player, credential) {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId) { ws.send(JSON.stringify({type:"auth",ok:false,message:"La connexion Google n’est pas encore configurée."})); return; }
+  if (typeof credential !== "string" || credential.length < 100 || credential.length > 10000) { ws.send(JSON.stringify({type:"auth",ok:false,message:"Jeton Google invalide."})); return; }
+  const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(credential));
+  if (!response.ok) { ws.send(JSON.stringify({type:"auth",ok:false,message:"Google n’a pas validé cette connexion. Réessaie."})); return; }
+  const profile = await response.json();
+  if (profile.aud !== clientId || !profile.sub || profile.email_verified !== "true") { ws.send(JSON.stringify({type:"auth",ok:false,message:"Compte Google non vérifié ou identifiant OAuth incorrect."})); return; }
+  const key = "google:" + String(profile.sub).slice(0,200);
+  let account = accounts[key];
+  if (!account) {
+    let username = cleanName(profile.name || String(profile.email || "Aventurier").split("@")[0]) || "Aventurier";
+    const base = username.slice(0,14); let suffix = 1;
+    while (Object.entries(accounts).some(([k,a]) => k !== key && a.username.toLocaleLowerCase("fr") === username.toLocaleLowerCase("fr"))) username = base + suffix++;
+    const salt = randomBytes(16).toString("hex"); const secretHash = await scrypt(randomBytes(32), salt, 64);
+    account = accounts[key] = {username,salt,hash:secretHash.toString("hex"),save:safeSave(null),createdAt:new Date().toISOString(),googleEmail:String(profile.email || "").slice(0,254)};
+    await persistAccounts();
+  }
+  player.accountKey = key; player.name = account.username;
+  ws.send(JSON.stringify({type:"auth",ok:true,name:player.name,save:account.save||null}));
+  broadcastRealm(player.realm,{type:"rename",id:player.id,name:player.name,realm:player.realm},ws);
+}
+
 const server = createServer(async (req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+  if (pathname === "/auth/config") {
+    res.writeHead(200, {"Content-Type":"application/json","Cache-Control":"no-store","Access-Control-Allow-Origin":"*"}).end(JSON.stringify({googleClientId:process.env.GOOGLE_CLIENT_ID || null})); return;
+  }
   if (pathname === "/health") {
     let database = "temporary-file";
     if (dbPool) {
@@ -200,7 +226,7 @@ wss.on("connection", ws => {
     if (now-lastMessage < 40 || authBusy) return;
     lastMessage = now;
     let msg; try { msg = JSON.parse(raw.toString()); } catch { return; }
-    if (msg.type === "register" || msg.type === "login") {
+    if (msg.type === "register" || msg.type === "login" || msg.type === "googleLogin") {
       while (authAttempts.length && now - authAttempts[0] > 15 * 60 * 1000) authAttempts.shift();
       if (authAttempts.length >= 5) {
         ws.send(JSON.stringify({type:"auth",ok:false,message:"Trop de tentatives. Réessaie dans 15 minutes."}));
@@ -209,7 +235,7 @@ wss.on("connection", ws => {
       }
       authAttempts.push(now);
       authBusy = true;
-      try { await authenticate(ws,player,msg.type,msg); }
+      try { if (msg.type === "googleLogin") await authenticateGoogle(ws,player,msg.credential); else await authenticate(ws,player,msg.type,msg); }
       catch (error) { console.error("Authentication error:",error); ws.send(JSON.stringify({type:"auth",ok:false,message:"Erreur temporaire du serveur."})); }
       finally { authBusy = false; }
     } else if (msg.type === "save") {
