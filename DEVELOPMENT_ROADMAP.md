@@ -13,7 +13,7 @@ Ce document suit les systèmes réellement présents et les étapes nécessaires
 - Serveur WebSocket de base pour connexions, positions, chat et état de présence.
 
 ## Prochaines étapes techniques
-1. **Boucle de jeu et sauvegardes** : identifiants de joueurs, comptes sécurisés, sauvegarde serveur de personnage, inventaire, progression et quêtes.
+1. **Comptes et sauvegardes** : première version ajoutée — inscription/connexion serveur, mots de passe hachés avec scrypt et sauvegarde des statistiques et quêtes. Reste à ajouter un stockage persistant d'hébergement, la récupération de compte et les sessions durables.
 2. **Monde et navigation** : régions plus grandes, chemins entre les royaumes, limites de zone, chargement progressif, côtes et navigation maritime.
 3. **Villes vivantes** : dialogues propres à chaque PNJ, horaires et routines, bâtiments visitables, auberges, forgerons, marchands et tableaux de quêtes.
 4. **Combat** : classes et compétences, ciblage, cooldowns, butin, ennemis spécialisés, boss et synchronisation serveur.
@@ -22,4 +22,4 @@ Ce document suit les systèmes réellement présents et les étapes nécessaires
 7. **Production mobile** : modèles et animations 3D optimisés, sons, menus tactiles, performances, tests sur plusieurs appareils et accessibilité.
 
 ## État de livraison
-Le dépôt contient un prototype jouable en évolution. Il ne s'agit pas encore d'un MMORPG complet : aucun compte persistant, déploiement multijoueur public, combat synchronisé complet ou monde final n'est garanti à ce stade. Chaque étape doit être implémentée et testée avant d'être annoncée comme terminée.
+Le dépôt contient un prototype jouable en évolution. Il ne s'agit pas encore d'un MMORPG complet : aucun déploiement multijoueur public ni stockage persistant garanti en production, combat synchronisé complet ou monde final n'est garanti à ce stade. Chaque étape doit être implémentée et testée avant d'être annoncée comme terminée.
