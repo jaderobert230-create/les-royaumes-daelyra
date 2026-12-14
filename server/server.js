@@ -241,7 +241,7 @@ wss.on("connection", ws => {
     if (now-lastMessage < 40 || authBusy) return;
     lastMessage = now;
     let msg; try { msg = JSON.parse(raw.toString()); } catch { return; }
-    if (msg.type === "register" || msg.type === "login" || msg.type === "googleLogin") {
+    if (msg.type === "register" || msg.type === "login" || msg.type === "enter" || msg.type === "googleLogin") {
       while (authAttempts.length && now - authAttempts[0] > 15 * 60 * 1000) authAttempts.shift();
       if (authAttempts.length >= 5) {
         ws.send(JSON.stringify({type:"auth",ok:false,message:"Trop de tentatives. Réessaie dans 15 minutes."}));
