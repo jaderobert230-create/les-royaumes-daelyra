@@ -87,7 +87,8 @@ const server = createServer(async (req, res) => {
   if (pathname === "/health") {
     res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify({ok:true,players:clients.size,accounts:Object.keys(accounts).length,service:"aelyra-realtime"})); return;
   }
-  const path = resolve(ROOT, "." + pathname);
+  const requestedPath = pathname === "/" ? "/index.html" : pathname;
+  const path = resolve(ROOT, "." + requestedPath);
   if (path !== ROOT && !path.startsWith(ROOT + sep)) { res.writeHead(403).end("Forbidden"); return; }
   try {
     const data = await readFile(path);
