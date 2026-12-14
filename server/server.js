@@ -193,6 +193,7 @@ wss.on("connection", ws => {
   let lastMessage = 0;
   let authBusy = false;
   let lastChat = 0;
+  let lastCombat = 0;
   const authAttempts = [];
   ws.on("message", async raw => {
     const now = Date.now();
@@ -231,6 +232,14 @@ wss.on("connection", ws => {
       } else {
         broadcastRealm(player.realm,{type:"move",player:publicPlayer(player)},ws);
       }
+    } else if (msg.type === "combat") {
+      if (now - lastCombat < 350) return;
+      const enemyId = String(msg.enemyId || "").slice(0, 64);
+      const hp = Number(msg.hp);
+      const damage = Number(msg.damage);
+      if (!/^[a-zA-Z0-9:_-]+$/.test(enemyId) || !Number.isFinite(hp) || hp < 0 || hp > 100 || !Number.isFinite(damage) || damage < 1 || damage > 3) return;
+      lastCombat = now;
+      broadcastRealm(player.realm,{type:"combat",id:player.id,enemyId,hp,damage,defeated:msg.defeated===true,realm:player.realm},ws);
     } else if (msg.type === "chat") {
       if (now - lastChat < 1000) return;
       const text = String(msg.text || "").trim().slice(0,160);
