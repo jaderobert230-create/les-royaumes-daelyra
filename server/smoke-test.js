@@ -54,13 +54,28 @@ try {
   if (!health.ok || health.storage !== "temporary-file") throw new Error("Unexpected health response: " + JSON.stringify(health));
   const first = await connect();
   const second = await connect();
-  await Promise.all([nextJson(first, m => m.type === "welcome"), nextJson(second, m => m.type === "welcome")]);
+  const third = await connect();
+  await Promise.all([
+    nextJson(first, m => m.type === "welcome"),
+    nextJson(second, m => m.type === "welcome"),
+    nextJson(third, m => m.type === "welcome")
+  ]);
   const chatReceived = nextJson(second, m => m.type === "chat" && m.text === "smoke-test");
   first.send(JSON.stringify({ type: "chat", text: "smoke-test" }));
   await chatReceived;
+
+  const realmMove = nextJson(first, m => m.type === "move" && m.player?.realm === "sylvaris");
+  third.send(JSON.stringify({ type: "move", x: 260, z: 0, heading: 0, realm: "sylvaris" }));
+  await realmMove;
+  const foreignChat = nextJson(first, m => m.type === "chat" && m.text === "realm-private-test", 800)
+    .then(() => true, () => false);
+  third.send(JSON.stringify({ type: "chat", text: "realm-private-test" }));
+  if (await foreignChat) throw new Error("Chat leaked across realm boundaries.");
+
   first.close();
   second.close();
-  console.log("Smoke test passed: HTTP health, WebSocket connections and chat broadcast.");
+  third.close();
+  console.log("Smoke test passed: HTTP health, WebSocket connections, chat broadcast and realm isolation.");
 } finally {
   child.kill("SIGTERM");
   await Promise.race([once(child, "exit"), new Promise(resolve => setTimeout(resolve, 3000))]);
