@@ -1,15 +1,17 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 
 const PORT = Number(process.env.PORT || 8080);
-const ROOT = process.cwd();
+const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const clients = new Map();
 const server = createServer(async (req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-  const path = normalize(join(ROOT, pathname === "/" ? "index.html" : pathname));
-  if (!path.startsWith(ROOT)) { res.writeHead(403).end("Forbidden"); return; }
+  const path = resolve(ROOT, "." + pathname);
+  if (path !== ROOT && !path.startsWith(ROOT + sep)) { res.writeHead(403).end("Forbidden"); return; }
   try {
     const data = await readFile(path);
     const type = ({".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json"})[extname(path)] || "application/octet-stream";
@@ -23,7 +25,7 @@ function broadcast(data, except) {
   for (const [ws] of clients) if (ws !== except && ws.readyState === 1) ws.send(msg);
 }
 wss.on("connection", ws => {
-  const id = crypto.randomUUID();
+  const id = randomUUID();
   const player = {id,x:0,z:0,heading:0,name:"Voyageur"};
   clients.set(ws, player);
   ws.send(JSON.stringify({type:"welcome",id,players:[...clients.values()].filter(p=>p.id!==id)}));
