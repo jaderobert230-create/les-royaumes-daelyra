@@ -24,7 +24,7 @@ const realms=[
 {id:'valdoria',name:'Valdoria',title:'Royaume central',x:0,z:0,color:0x426b4c,capital:'Auréval',villages:['Belle-Rive','Bois-Clair'],description:'Prairies, routes et remparts.'},
 {id:'sylvaris',name:'Sylvaris',title:'Forêt ancienne',x:260,z:0,color:0x244d36,capital:'Lunebois',villages:['Clairfeuille','Racinebrume'],description:'Forêt profonde et sanctuaires.'},
 {id:'khardum',name:'Khar-Dûm',title:'Montagnes de pierre',x:-260,z:0,color:0x777d82,capital:'Kar-Granit',villages:['Forgepierre','Hautes-Corniches'],description:'Pics, mines et forteresses.'},
-{id:'nere lys',name:'Nérélys',title:'Royaumes océaniques',x:0,z:260,color:0xc2aa79,capital:'Nacreval',villages:['Port-Écume','Perlebrise'],description:'Ports, plages et archipels.'},
+{id:'nerelys',name:'Nérélys',title:'Royaumes océaniques',x:0,z:260,color:0xc2aa79,capital:'Nacreval',villages:['Port-Écume','Perlebrise'],description:'Ports, plages et archipels.'},
 {id:'cendreval',name:'Cendreval',title:'Terres volcaniques',x:0,z:-260,color:0x59413a,capital:'Noircendre',villages:['Basalte','Cendrebourg'],description:'Lave, cendres et citadelles.'},
 {id:'astrelys',name:'Astrélys',title:'Terres célestes',x:260,z:260,color:0x555078,capital:'Astre-Cime',villages:['Halo-d’Or','Nuageveille'],description:'Ruines célestes et magie ancienne.'}
 ];
@@ -51,7 +51,7 @@ function makeSettlement(realm,x,z,name,capital=false){
 for(const realm of realms.slice(1)){
  const groundMat=new THREE.MeshStandardMaterial({color:realm.color,roughness:1});
  const land=new THREE.Mesh(new THREE.PlaneGeometry(190,190),groundMat);land.rotation.x=-Math.PI/2;land.position.set(realm.x,0,realm.z);land.receiveShadow=true;scene.add(land);realmGrounds.push(land);
- if(realm.id==='nere lys'){
+ if(realm.id==='nerelys'){
   const sea=new THREE.Mesh(new THREE.PlaneGeometry(250,250),new THREE.MeshStandardMaterial({color:0x176b91,roughness:.3,metalness:.15,transparent:true,opacity:.88}));
   sea.rotation.x=-Math.PI/2;sea.position.set(realm.x,-.12,realm.z);scene.add(sea);
   const island=new THREE.Mesh(new THREE.CircleGeometry(66,48),new THREE.MeshStandardMaterial({color:0xcab27d}));island.rotation.x=-Math.PI/2;island.position.set(realm.x,.04,realm.z);scene.add(island);
@@ -78,7 +78,10 @@ let started=false,hp=100,mp=100,xp=0,lvl=1,gold=0,kills=0;
 // Connexion multijoueur facultative : ajouter ?ws=wss://adresse-du-serveur
 const remotePlayers=new Map();let network=null,lastNetworkSend=0,onlineCount=1;
 function makeRemote(p){const g=new THREE.Group();const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.4,.8,4,8),new THREE.MeshStandardMaterial({color:0x58b8c8}));torso.position.y=1;g.add(torso);const head=new THREE.Mesh(new THREE.SphereGeometry(.3,12,10),new THREE.MeshStandardMaterial({color:0xffd5aa}));head.position.y=1.85;g.add(head);g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0;scene.add(g);remotePlayers.set(p.id,g);return g}
-function applyRemote(p){const g=remotePlayers.get(p.id)||makeRemote(p);g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0}\nfunction updateOnline(){const el=document.querySelector('#online');if(el)el.textContent='En ligne : '+onlineCount}\nfunction sendChat(){const input=document.querySelector('#chatinput'),text=input.value.trim();if(!text)return;if(!network||network.readyState!==WebSocket.OPEN){message('Le chat nécessite une connexion au serveur multijoueur.');return}network.send(JSON.stringify({type:'chat',text}));message('Moi : '+text);input.value=''}\ndocument.querySelector('#chatsend').addEventListener('click',sendChat);document.querySelector('#chatinput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat()});
+function applyRemote(p){const g=remotePlayers.get(p.id)||makeRemote(p);g.position.set(p.x||0,0,p.z||0);g.rotation.y=p.heading||0}
+function updateOnline(){const el=document.querySelector('#online');if(el)el.textContent='En ligne : '+onlineCount}
+function sendChat(){const input=document.querySelector('#chatinput'),text=input.value.trim();if(!text)return;if(!network||network.readyState!==WebSocket.OPEN){message('Le chat nécessite une connexion au serveur multijoueur.');return}network.send(JSON.stringify({type:'chat',text}));message('Moi : '+text);input.value=''}
+document.querySelector('#chatsend').addEventListener('click',sendChat);document.querySelector('#chatinput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat()});
 const wsAddress=new URLSearchParams(location.search).get('ws') || (location.hostname.endsWith('github.io') ? '' : location.protocol+'//'+location.host).replace(/^http:/,'ws:').replace(/^https:/,'wss:');
 if(wsAddress && (wsAddress.startsWith('wss://') || wsAddress.startsWith('ws://localhost') || wsAddress.startsWith('ws://127.0.0.1'))){
  try{network=new WebSocket(wsAddress);network.onopen=()=>message('Serveur multijoueur connecté.');network.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}if(m.type==='welcome'){(m.players||[]).forEach(applyRemote);onlineCount=(m.players||[]).length+1;updateOnline();message('Connecté au royaume multijoueur.')}else if(m.type==='join'||m.type==='move'){if(m.player){applyRemote(m.player);if(m.type==='join'){onlineCount++;updateOnline()}}}else if(m.type==='leave'){const g=remotePlayers.get(m.id);if(g)scene.remove(g);remotePlayers.delete(m.id);onlineCount=Math.max(1,onlineCount-1);updateOnline()}else if(m.type==='rename'){const g=remotePlayers.get(m.id);if(g)g.userData.playerName=m.name}else if(m.type==='chat'){message((m.name||'Voyageur')+' : '+m.text)}};network.onclose=()=>message('Serveur multijoueur déconnecté.');network.onerror=()=>message('Connexion multijoueur impossible.')}
@@ -89,7 +92,7 @@ let currentRealm=realms[0];
 function travelToRealm(realm){
  currentRealm=realm;hero.position.set(realm.x,0,realm.z+68);hp=100;mp=100;
  const label=realm.name+' — '+realm.title;document.querySelector('#quest').innerHTML='🧭 <b>'+label+'</b><br>'+realm.description+'<br>Capitale : '+realm.capital;
- scene.background=new THREE.Color(realm.id==='nere lys'?0x78b6cf:realm.id==='cendreval'?0x684b43:realm.id==='astrelys'?0x77749c:realm.id==='khardum'?0x9aa9b4:realm.id==='sylvaris'?0x476d5b:0x91b7bb);
+ scene.background=new THREE.Color(realm.id==='nerelys'?0x78b6cf:realm.id==='cendreval'?0x684b43:realm.id==='astrelys'?0x77749c:realm.id==='khardum'?0x9aa9b4:realm.id==='sylvaris'?0x476d5b:0x91b7bb);
  scene.fog.color.copy(scene.background);message('Bienvenue en '+realm.name+' !');updateHud();
 }
 const realmButtons=document.querySelector('#realmbuttons');
