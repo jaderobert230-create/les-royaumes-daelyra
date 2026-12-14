@@ -115,8 +115,8 @@ async function authenticate(ws, player, action, msg) {
   if (username.length < 3 || username.length > 18 || !/^[\p{L}\p{N}_ -]+$/u.test(username)) {
     ws.send(JSON.stringify({type:"auth",ok:false,message:"Nom : 3 à 18 lettres, chiffres, espaces, tirets ou _."})); return;
   }
-  if (password.length < 10 || password.length > 128) {
-    ws.send(JSON.stringify({type:"auth",ok:false,message:"Le mot de passe doit contenir entre 10 et 128 caractères."})); return;
+  if (password.length > 128 || (action === "register" && password.length < 10) || (action === "login" && password.length < 1)) {
+    ws.send(JSON.stringify({type:"auth",ok:false,message:action === "register" ? "Le mot de passe doit contenir entre 10 et 128 caractères." : "Entre ton mot de passe."})); return;
   }
   if (action === "register" && accounts[key]) {
     ws.send(JSON.stringify({type:"auth",ok:false,message:"Ce nom de joueur est déjà utilisé."})); return;
