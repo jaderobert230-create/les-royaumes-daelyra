@@ -9,7 +9,7 @@ const PORT = Number(process.env.PORT || 8080);
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const clients = new Map();
 const server = createServer(async (req, res) => {
-  const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+  const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);\n  if (pathname === "/health") { res.writeHead(200, {"Content-Type":"application/json"}).end(JSON.stringify({ok:true,players:clients.size,service:"aelyra-realtime"})); return; }
   const path = resolve(ROOT, "." + pathname);
   if (path !== ROOT && !path.startsWith(ROOT + sep)) { res.writeHead(403).end("Forbidden"); return; }
   try {
